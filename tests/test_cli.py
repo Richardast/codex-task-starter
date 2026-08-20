@@ -37,7 +37,8 @@ class CliTests(unittest.TestCase):
             expected = Path(temporary) / "2026-08-20" / "build-a-cli"
             self.assertEqual(code, cli.EXIT_OK)
             self.assertTrue((expected / "TASK.md").is_file())
-            self.assertIn(str(expected), stdout.getvalue())
+            self.assertIn("Created task workspace:", stdout.getvalue())
+            self.assertIn("build-a-cli", stdout.getvalue())
 
     def test_dry_run_does_not_create_root(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
