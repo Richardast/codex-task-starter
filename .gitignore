@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Builds and tools
+build/
+dist/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors and platforms
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
