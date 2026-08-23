@@ -4,14 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-task-starter"
-version = "0.1.0"
-description = "Turn one-line ideas into safe, structured Codex task workspaces."
+version = "0.2.0"
+description = "Turn one-line tasks into safe, resumable Codex worktrees and workspaces."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Richardast" }]
-keywords = ["codex", "openai", "cli", "automation", "developer-tools"]
+keywords = [
+  "codex",
+  "openai",
+  "cli",
+  "git-worktree",
+  "task-runner",
+  "local-first",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",

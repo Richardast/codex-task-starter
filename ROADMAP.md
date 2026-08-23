@@ -1,18 +1,18 @@
 # Roadmap
 
-## 0.1 — Reliable task preparation
+## 0.2 — Safe repository task lifecycle
 
-- Cross-platform workspace creation and naming.
-- Safe `codex exec` integration with clipboard fallback.
-- English and Chinese documentation.
-- Windows, macOS, and Linux CI.
+- Isolated Git worktrees with versioned task manifests and run logs.
+- Task discovery, inspection, first execution, and `resume --last` support.
+- Conservative cleanup that refuses dirty, unmerged, ignored, or submodule-bearing worktrees.
+- Standalone v0.1 command compatibility and cross-platform CI.
 
-## Later, based on real usage
+## Later, only when real usage supports it
 
-- User-configurable workspace defaults.
-- Existing-repository mode.
-- Machine-readable output for automation.
-- Additional clipboard backends where users report a need.
+- User-configurable defaults for task roots and base branches.
+- More recovery help for interrupted Git operations.
+- Additional clipboard backends requested through real issues.
 
-Roadmap items are intentionally driven by real issues and contributions rather than simulated
-adoption signals.
+General-purpose worktree management, setup/cleanup hooks, forced deletion, automatic commits,
+remote GitHub operations, PR automation, task boards, and multi-agent orchestration are out of
+scope until concrete user evidence justifies them.

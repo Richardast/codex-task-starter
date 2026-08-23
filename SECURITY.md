@@ -17,3 +17,7 @@ Codex Task Starter creates local files and launches an optional external Codex C
 not collect telemetry, send requests to the OpenAI API, or store credentials. Generated tasks can
 still cause Codex to run commands, so users should review each request and keep the
 `workspace-write` sandbox enabled.
+
+Repository mode creates local Git branches and linked worktrees. It never fetches, pushes, merges,
+commits, or force-removes data. The `finish` command deliberately refuses cleanup when it cannot
+prove the recorded worktree is clean and its branch is merged into the selected target.

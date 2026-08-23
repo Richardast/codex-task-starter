@@ -10,6 +10,9 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
+
+from .manifest import new_manifest, save_manifest
 
 MAX_SLUG_LENGTH = 48
 WINDOWS_RESERVED_NAMES = {
@@ -22,9 +25,10 @@ WINDOWS_RESERVED_NAMES = {
 }
 
 TASK_PROMPT = (
-    "Read TASK.md and AGENTS.md in the current directory. Complete the task end-to-end. "
-    "Inspect the environment before changing it, make reasonable assumptions for non-critical "
-    "details, preserve unrelated work, run relevant checks, and summarize the result."
+    "Complete the task contract below end-to-end. Inspect the environment before changing it, "
+    "follow any repository AGENTS.md instructions, make reasonable assumptions for non-critical "
+    "details, preserve unrelated work, run relevant checks, and summarize the result. Do not "
+    "commit, merge, or push unless the user explicitly asks."
 )
 
 
@@ -39,6 +43,8 @@ class GuidedAnswers:
 class WorkspaceResult:
     path: Path
     slug: str
+    task_id: str
+    manifest: dict[str, Any]
     warnings: tuple[str, ...]
 
 
@@ -114,6 +120,12 @@ def render_task(request: str, guided: GuidedAnswers | None = None) -> str:
     return "\n".join(sections)
 
 
+def render_codex_prompt(task_contract: str) -> str:
+    """Render the stdin prompt used for a Codex CLI run."""
+
+    return f"{TASK_PROMPT}\n\n--- TASK CONTRACT ---\n\n{task_contract.rstrip()}\n"
+
+
 def render_agents() -> str:
     """Render durable instructions for the generated workspace."""
 
@@ -133,6 +145,10 @@ def render_gitignore() -> str:
     return """# Task scratch data
 work/*
 !work/.gitkeep
+
+# Codex run logs
+logs/*
+!logs/.gitkeep
 
 # Python
 __pycache__/
@@ -195,7 +211,7 @@ def create_workspace(
         (temporary / "AGENTS.md").write_text(render_agents(), encoding="utf-8")
         (temporary / ".gitignore").write_text(render_gitignore(), encoding="utf-8")
 
-        for directory in ("inputs", "work", "outputs"):
+        for directory in ("inputs", "work", "outputs", "logs"):
             target = temporary / directory
             target.mkdir()
             (target / ".gitkeep").write_text("", encoding="utf-8")
@@ -207,6 +223,16 @@ def create_workspace(
 
         while True:
             destination = next_available_path(date_parent, slug)
+            manifest = new_manifest(
+                root=root.expanduser().resolve(),
+                task_dir=destination,
+                title=(name or request.strip().splitlines()[0]).strip(),
+                request=request.strip(),
+                kind="standalone",
+                workspace=".",
+                now=current_time,
+            )
+            save_manifest(temporary, manifest)
             try:
                 temporary.rename(destination)
                 break
@@ -221,4 +247,10 @@ def create_workspace(
             shutil.rmtree(temporary)
         raise
 
-    return WorkspaceResult(path=destination, slug=destination.name, warnings=tuple(warnings))
+    return WorkspaceResult(
+        path=destination,
+        slug=destination.name,
+        task_id=manifest["id"],
+        manifest=manifest,
+        warnings=tuple(warnings),
+    )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import tempfile
 import unittest
 from datetime import datetime
@@ -9,6 +10,8 @@ from unittest import mock
 
 from codex_task_starter import cli
 from codex_task_starter.clipboard import ClipboardResult
+from codex_task_starter.git_worktree import FinishResult
+from codex_task_starter.manifest import load_manifest
 from codex_task_starter.runner import RunnerResult, RunnerStatus
 
 
@@ -37,7 +40,7 @@ class CliTests(unittest.TestCase):
             expected = Path(temporary) / "2026-08-20" / "build-a-cli"
             self.assertEqual(code, cli.EXIT_OK)
             self.assertTrue((expected / "TASK.md").is_file())
-            self.assertIn("Created task workspace:", stdout.getvalue())
+            self.assertIn("Created task 2026-08-20/build-a-cli:", stdout.getvalue())
             self.assertIn("build-a-cli", stdout.getvalue())
 
     def test_dry_run_does_not_create_root(self) -> None:
@@ -52,6 +55,85 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, cli.EXIT_OK)
             self.assertFalse(root.exists())
             self.assertIn("Would run:", stdout.getvalue())
+
+    def test_explicit_start_list_and_show_json(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            code = cli.run(
+                ["start", "Build", "--root", temporary, "--prepare-only"],
+                stdout=io.StringIO(),
+                now=self.now,
+            )
+            listed = io.StringIO()
+            self.assertEqual(
+                cli.run(["list", "--root", temporary, "--json"], stdout=listed),
+                cli.EXIT_OK,
+            )
+            tasks = json.loads(listed.getvalue())
+            task_id = tasks[0]["id"]
+            shown = io.StringIO()
+            self.assertEqual(
+                cli.run(["show", task_id, "--root", temporary, "--json"], stdout=shown),
+                cli.EXIT_OK,
+            )
+
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(task_id, "2026-08-20/build")
+        self.assertTrue(json.loads(shown.getvalue())["live"]["workspace_exists"])
+
+    def test_resume_starts_prepared_task_then_resumes_last_session(self) -> None:
+        succeeded = RunnerResult(
+            status=RunnerStatus.SUCCEEDED,
+            command=("codex",),
+            returncode=0,
+            started=True,
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            cli.run(
+                ["start", "Build", "--root", temporary, "--prepare-only"],
+                stdout=io.StringIO(),
+                now=self.now,
+            )
+            task_id = "2026-08-20/build"
+            with mock.patch("codex_task_starter.cli.run_codex", return_value=succeeded) as runner:
+                first = cli.run(
+                    ["resume", task_id, "--root", temporary],
+                    stdout=io.StringIO(),
+                    now=self.now,
+                )
+                second = cli.run(
+                    ["resume", task_id, "continue safely", "--root", temporary],
+                    stdout=io.StringIO(),
+                    now=self.now,
+                )
+
+            manifest = load_manifest(Path(temporary) / task_id)
+
+        self.assertEqual((first, second), (cli.EXIT_OK, cli.EXIT_OK))
+        self.assertFalse(runner.call_args_list[0].kwargs["resume"])
+        self.assertTrue(runner.call_args_list[1].kwargs["resume"])
+        self.assertEqual(runner.call_args_list[1].args[1], "continue safely")
+        self.assertEqual(len(manifest["runs"]), 2)
+
+    def test_finish_refusal_returns_four_without_deleting(self) -> None:
+        manifest = {"id": "2026-08-20/repo-task", "kind": "worktree"}
+        refusal = FinishResult("refused", "Unmerged work was preserved.", "main")
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch(
+                "codex_task_starter.cli.resolve_task",
+                return_value=(Path(temporary), manifest),
+            ),
+            mock.patch("codex_task_starter.cli.finish_worktree", return_value=refusal),
+        ):
+            code = cli.run(
+                ["finish", manifest["id"], "--root", temporary],
+                stderr=stderr,
+                now=self.now,
+            )
+
+        self.assertEqual(code, cli.EXIT_CLEANUP_REFUSED)
+        self.assertIn("preserved", stderr.getvalue())
 
     def test_guided_mode_adds_answers(self) -> None:
         answers = iter(["Useful tool", "A CSV file", "Tests pass"])
@@ -123,6 +205,7 @@ class CliTests(unittest.TestCase):
             status=RunnerStatus.SUCCEEDED,
             command=("codex",),
             returncode=0,
+            started=True,
         )
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch("codex_task_starter.cli.run_codex", return_value=succeeded):

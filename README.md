@@ -6,42 +6,38 @@
 
 [简体中文](README.zh-CN.md)
 
-Turn a one-line idea into a safe, structured Codex workspace, then optionally launch it with
-`codex exec`.
+Turn a one-line task into an isolated Git worktree, a durable task record, and an optional
+`codex exec` run. Resume the same Codex session later, then remove the worktree only after
+conservative safety checks pass.
 
-Codex Task Starter is deliberately small. It does not guess a framework or generate a generic
-application scaffold. It creates a clean task contract, durable agent instructions, and a local Git
-repository so Codex can inspect the environment and choose the right implementation.
+Codex Task Starter is a small, local-first task layer for Codex. It does not try to replace a full
+Git worktree manager, project board, pull-request bot, or multi-agent orchestrator. Runtime code
+uses only the Python standard library.
 
-## Features
+## Why this exists
 
-- Creates `~/Documents/Codex/YYYY-MM-DD/<task-name>` by default.
-- Keeps Chinese and other Unicode names while removing cross-platform unsafe characters.
-- Never overwrites an existing task; collisions become `-2`, `-3`, and so on.
-- Generates `TASK.md`, `AGENTS.md`, `.gitignore`, `inputs/`, `work/`, and `outputs/`.
-- Initializes Git when available.
-- Runs Codex with the explicit `workspace-write` sandbox.
-- Falls back to the system clipboard when Codex is missing or cannot start.
-- Uses only the Python standard library at runtime.
+Running several coding tasks in one checkout creates avoidable branch switching and accidental
+cross-task edits. A worktree solves isolation, but it does not preserve the original request, run
+history, recovery command, or a safe definition of “finished.” This tool joins those pieces into a
+single lifecycle:
 
-## Requirements
+```text
+one-line request -> isolated worktree -> task.json + logs -> codex exec -> resume -> guarded finish
+```
+
+## Requirements and installation
 
 - Python 3.10 or newer.
-- Git is optional but recommended.
-- Codex CLI is optional. Automatic execution follows OpenAI's documented
-  [`codex exec`](https://learn.chatgpt.com/docs/non-interactive-mode) interface.
+- Git for repository worktree tasks.
+- The [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) only for automatic execution.
 
-This project is independent and is not affiliated with or endorsed by OpenAI.
-
-## Install
-
-Install from GitHub with [pipx](https://pipx.pypa.io/):
+Install the current source with [pipx](https://pipx.pypa.io/):
 
 ```bash
 pipx install git+https://github.com/Richardast/codex-task-starter.git
 ```
 
-Or install a local checkout:
+Or install a checkout:
 
 ```bash
 git clone https://github.com/Richardast/codex-task-starter.git
@@ -49,7 +45,7 @@ cd codex-task-starter
 pipx install .
 ```
 
-For development:
+Development setup:
 
 ```bash
 python -m venv .venv
@@ -58,64 +54,122 @@ python -m venv .venv
 python -m pip install -e ".[dev]"
 ```
 
-## Quick start
+## Repository workflow
+
+Run from any subdirectory of a repository, or pass its path explicitly:
 
 ```bash
-codex-start "Build a small expense tracker CLI with CSV export"
+codex-start start "Add CSV export and tests" --repo . --prepare-only
 ```
 
-The same command works in PowerShell, Command Prompt, zsh, and bash. A successful preparation on a
-machine without a usable Codex CLI looks like this:
+Example output:
 
 ```text
-Created task workspace: C:\Users\you\Documents\Codex\2026-08-20\build-a-small-expense-tracker-cli-with-csv
-Codex is unavailable: Codex runner could not start: [permission error]
-Copied the Codex prompt with powershell.exe.
-Open Codex in this workspace and ask it to read TASK.md: C:\Users\you\Documents\Codex\2026-08-20\build-a-small-expense-tracker-cli-with-csv
+Created task 2026-08-24/my-app-add-csv-export-and-tests: C:\Users\you\Documents\Codex\2026-08-24\my-app-add-csv-export-and-tests
+Worktree: C:\Users\you\Documents\Codex\2026-08-24\my-app-add-csv-export-and-tests\workspace
+Branch: codex/add-csv-export-and-tests
 ```
 
-The workspace remains usable even when automatic execution is unavailable.
-
-## Commands
+The task lives outside the repository:
 
 ```text
-codex-start REQUEST [--name NAME] [--root PATH] [--guided]
-                    [--prepare-only] [--dry-run] [--runner EXECUTABLE]
+my-app-add-csv-export-and-tests/
+├── TASK.md
+├── task.json
+├── logs/
+└── workspace/        # Git worktree on codex/add-csv-export-and-tests
 ```
 
-Examples:
+Omit `--prepare-only` to launch Codex. The full task contract is sent through stdin, never inserted
+into a shell command:
+
+```text
+codex exec --sandbox workspace-write -
+```
+
+List and inspect recorded tasks:
 
 ```bash
-# Preview without creating files
-codex-start "Audit this data export" --dry-run
-
-# Create files but do not launch Codex
-codex-start "Draft a changelog generator" --prepare-only
-
-# Collect goal, existing materials, and acceptance criteria interactively
-codex-start "Build a release helper" --guided
-
-# Use a specific Codex executable
-codex-start "Review this task" --runner /opt/homebrew/bin/codex
+codex-start list
+codex-start list --json
+codex-start show 2026-08-24/my-app-add-csv-export-and-tests
 ```
 
-Exit codes:
+Start a prepared task, then resume its last Codex session:
+
+```bash
+codex-start resume 2026-08-24/my-app-add-csv-export-and-tests
+codex-start resume 2026-08-24/my-app-add-csv-export-and-tests "Now add regression tests"
+```
+
+After you review, commit, and merge the task branch, finish it safely:
+
+```bash
+codex-start finish 2026-08-24/my-app-add-csv-export-and-tests
+```
+
+`finish` refuses cleanup when it finds tracked changes, untracked files, ignored files, submodules,
+the wrong checked-out branch, or a task branch that is not an ancestor of the merge target. It never
+uses `--force`. A refusal returns exit code `4` and preserves the worktree, branch, and task record.
+
+By default, a dirty source checkout is rejected. `--allow-dirty-source` permits creation from the
+committed base, but the uncommitted source changes are explicitly not copied into the new worktree.
+Use `--base REF` for another base or when the source repository has a detached HEAD.
+
+## Standalone workflow and v0.1 compatibility
+
+The original command remains valid:
+
+```bash
+codex-start "Build a small expense tracker CLI" --prepare-only
+```
+
+It creates `TASK.md`, `task.json`, `AGENTS.md`, `.gitignore`, `inputs/`, `work/`, `outputs/`, and
+`logs/` under `~/Documents/Codex/YYYY-MM-DD/<task-name>`. Existing v0.1 folders remain untouched;
+because they have no versioned `task.json`, v0.2 does not guess or import them.
+
+Useful options:
+
+```bash
+codex-start start "Audit exports" --repo /path/to/repo --base main
+codex-start start "Draft a tool" --name short-name --root /data/codex --prepare-only
+codex-start start "Plan a migration" --guided
+codex-start start "Review this" --runner /opt/homebrew/bin/codex
+codex-start start "Preview only" --repo . --dry-run
+```
+
+All task-discovery commands accept the same `--root` override.
+
+## Safety and failure behavior
+
+- Git and Codex are invoked with argument arrays and no shell.
+- Requests and follow-up instructions go to Codex through stdin.
+- Codex keeps the explicit `workspace-write` sandbox; this tool never selects full access.
+- Task manifests use a versioned schema and atomic replacement.
+- Creation failures roll back only directories and branches this process owns; uncertain data stays.
+- Repository mode never creates or overwrites `AGENTS.md` inside the project worktree.
+- Run output is streamed to the terminal and saved under `logs/`.
+- The tool does not fetch, push, commit, merge, open a PR, or publish anything remotely.
+
+The current Codex sandbox may restrict some Git metadata operations in a linked worktree. The
+intended flow is for Codex to edit and test, while you review, commit, and merge. See the official
+[worktree guidance](https://learn.chatgpt.com/docs/environments/git-worktrees).
+
+If Codex is missing, fails its version check, or cannot execute, the prepared task is retained and
+the prompt is copied with a platform clipboard command when available. Otherwise, the workspace
+path and a clear installation error remain visible. On Windows, a `codex.exe` resolved from the
+ChatGPT Desktop package can be a non-executable app alias; install the separate Codex CLI or pass
+`--runner PATH`.
+
+## Exit codes
 
 | Code | Meaning |
 | ---: | --- |
-| `0` | Workspace prepared, dry run completed, or Codex completed successfully |
-| `1` | Invalid input or workspace creation error |
-| `2` | Workspace prepared, but Codex was unavailable |
-| `3` | Codex started but exited unsuccessfully |
-
-## Safety model
-
-- User text is passed as one subprocess argument; it is never interpolated into a shell command.
-- Codex is launched with `--sandbox workspace-write`, not `danger-full-access`.
-- Workspace creation uses a temporary directory and an atomic rename.
-- Existing directories are never replaced.
-- Cleanup is limited to temporary directories created by this tool.
-- Clipboard commands receive the prompt over standard input.
+| `0` | Prepared-only, dry run, finish, or Codex run succeeded |
+| `1` | Launcher, input, Git, manifest, or partial-cleanup error |
+| `2` | Task was prepared, but Codex is unavailable |
+| `3` | Codex started and returned a non-zero status |
+| `4` | Safe cleanup was refused; task data was preserved |
 
 ## Development
 
@@ -126,14 +180,17 @@ python -m unittest discover -s tests -v
 python -m build
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
+CI runs the complete suite on Windows, macOS, and Linux with Python 3.10 and 3.14. See
+[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and
 [ROADMAP.md](ROADMAP.md).
 
 ## Open-source program note
 
-Publishing a repository does not by itself qualify anyone for OpenAI's Codex for Open Source
-program. This project should be represented using real maintenance activity, usage, and ecosystem
-value only. Do not fabricate adoption signals.
+Publishing this repository does not by itself qualify it for OpenAI's Codex for Open Source
+program. Any future application should use only real maintenance, usage, and ecosystem evidence;
+adoption signals must never be fabricated.
+
+This independent project is not affiliated with or endorsed by OpenAI.
 
 ## License
 

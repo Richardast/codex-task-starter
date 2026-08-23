@@ -2,39 +2,21 @@
 
 [English](README.md)
 
-把一句需求转换成安全、结构化的 Codex 工作区，并在条件允许时通过 `codex exec` 自动开始执行。
+把一句需求变成独立 Git worktree、可恢复的任务记录和可选的 `codex exec` 执行；完成后只在安全检查全部通过时清理 worktree。
 
-Codex Task Starter 刻意保持轻量：它不会擅自选择框架或生成千篇一律的项目模板，而是创建清晰的任务约定、持久的 Agent 指令和本地 Git 仓库，让 Codex 先检查环境，再选择合适的实现方式。
+这是一个轻量、local-first、运行时零第三方依赖的 Codex 任务层，不打算替代通用 worktree 管理器、任务看板、PR 机器人或多代理编排框架。
 
-## 功能
+## 安装要求
 
-- 默认创建 `~/Documents/Codex/YYYY-MM-DD/<任务短名>`。
-- 保留中文及其他 Unicode 字符，同时移除跨平台不安全字符。
-- 永不覆盖已有任务；重名时自动追加 `-2`、`-3`。
-- 生成 `TASK.md`、`AGENTS.md`、`.gitignore`、`inputs/`、`work/` 和 `outputs/`。
-- Git 可用时自动执行 `git init`。
-- 使用明确的 `workspace-write` 沙箱启动 Codex。
-- Codex 缺失或无法启动时，把提示词复制到系统剪贴板。
-- 运行时只使用 Python 标准库。
-
-## 环境要求
-
-- Python 3.10 或更高版本。
-- Git 可选，但建议安装。
-- Codex CLI 可选；自动执行遵循 OpenAI 官方文档中的
-  [`codex exec`](https://learn.chatgpt.com/docs/non-interactive-mode) 接口。
-
-本项目为独立开源项目，与 OpenAI 不存在隶属或背书关系。
-
-## 安装
-
-使用 [pipx](https://pipx.pypa.io/) 从 GitHub 安装：
+- Python 3.10+
+- 仓库任务需要 Git
+- 只有自动执行时才需要 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)
 
 ```bash
 pipx install git+https://github.com/Richardast/codex-task-starter.git
 ```
 
-或者安装本地源码：
+源码安装：
 
 ```bash
 git clone https://github.com/Richardast/codex-task-starter.git
@@ -42,48 +24,95 @@ cd codex-task-starter
 pipx install .
 ```
 
-## 快速开始
+## 仓库任务流
+
+在仓库任意子目录运行，或显式传入路径：
 
 ```bash
-codex-start "做一个支持 CSV 导出的个人记账 CLI"
+codex-start start "增加 CSV 导出和回归测试" --repo . --prepare-only
 ```
 
-只生成任务包：
+会在 `~/Documents/Codex/YYYY-MM-DD/<仓库名>-<任务短名>` 创建：
+
+```text
+任务目录/
+├── TASK.md
+├── task.json
+├── logs/
+└── workspace/       # 位于唯一 codex/<短名> 分支的 Git worktree
+```
+
+去掉 `--prepare-only` 后，完整任务合同只通过 stdin 交给：
+
+```text
+codex exec --sandbox workspace-write -
+```
+
+查看、启动和恢复：
 
 ```bash
-codex-start "整理一个发布说明生成器" --prepare-only
+codex-start list
+codex-start list --json
+codex-start show 2026-08-24/my-repo-csv-export
+codex-start resume 2026-08-24/my-repo-csv-export
+codex-start resume 2026-08-24/my-repo-csv-export "继续补异常场景测试"
 ```
 
-先预览，不写入任何文件：
+你审核、提交并合并任务分支后，再执行：
 
 ```bash
-codex-start "检查数据导出流程" --dry-run
+codex-start finish 2026-08-24/my-repo-csv-export
 ```
 
-交互补充目标、现有材料和验收标准：
+`finish` 会检查 tracked、untracked、ignored 文件、子模块、当前分支及合并祖先关系。任何一项不满足都会返回退出码 `4`，完整保留 worktree、分支和任务记录；工具不提供 force。worktree 已删除但分支删除失败时，会记录部分完成并给出恢复命令。
+
+默认拒绝脏源仓库。显式使用 `--allow-dirty-source` 时，只从已提交基线创建 worktree，未提交改动不会复制。使用 `--base REF` 可指定其他基线；detached HEAD 必须显式指定基线。
+
+## 原有独立任务
+
+v0.1 的调用方式保持兼容：
 
 ```bash
-codex-start "开发一个发布辅助工具" --guided
+codex-start "做一个支持 CSV 导出的个人记账 CLI" --prepare-only
 ```
+
+独立任务仍生成 `TASK.md`、`AGENTS.md`、`.gitignore`、`inputs/`、`work/`、`outputs/` 和 `logs/`。v0.1 旧目录继续可用，但因为没有版本化 `task.json`，v0.2 不会猜测或自动导入它们。
+
+其他示例：
+
+```bash
+codex-start start "检查导出逻辑" --repo C:\src\my-app --base main
+codex-start start "整理发布说明" --root D:\CodexTasks --prepare-only
+codex-start start "规划数据迁移" --guided
+codex-start start "只看预览" --repo . --dry-run
+codex-start start "指定 CLI" --runner C:\tools\codex.exe
+```
+
+## 安全边界和降级行为
+
+- Git 和 Codex 都使用参数数组调用，不经过 shell。
+- 需求及恢复要求只通过 stdin 传给 Codex。
+- 固定使用 `workspace-write`，不自动切换完全访问权限。
+- `task.json` 采用版本化 schema 和原子替换，运行输出写入 `logs/`。
+- 创建失败只回滚本次拥有的目录和分支；无法确认的数据一律保留。
+- 仓库模式不在 worktree 中创建或覆盖 `AGENTS.md`，会继承项目原有说明。
+- 不自动 fetch、push、commit、merge、开 PR 或操作远程仓库。
+
+当前 Codex 沙箱可能限制 linked worktree 的部分 Git 元数据操作；推荐让 Codex 修改和测试，由用户审核、提交和合并。参见官方 [Git worktree 文档](https://learn.chatgpt.com/docs/environments/git-worktrees)。
+
+Codex 缺失、权限拒绝或版本检查失败时，任务包不会丢失；工具会尝试通过 Windows、macOS、Wayland/X11 剪贴板复制提示词。Windows 如果 PATH 命中 ChatGPT Desktop 包内不可执行的 `codex.exe`，错误会提示安装独立 Codex CLI 或使用 `--runner PATH`。
 
 ## 退出码
 
 | 代码 | 含义 |
 | ---: | --- |
-| `0` | 工作区已生成、预览完成或 Codex 成功完成 |
-| `1` | 输入无效或工作区创建失败 |
-| `2` | 工作区已生成，但 Codex 不可用 |
-| `3` | Codex 已启动，但执行失败 |
+| `0` | 生成、预览、安全完成或 Codex 执行成功 |
+| `1` | 启动器、输入、Git、manifest 或部分清理错误 |
+| `2` | 任务已生成，但 Codex 不可用 |
+| `3` | Codex 已启动但非零退出 |
+| `4` | 安全清理被拒绝，数据已保留 |
 
-## 安全设计
-
-- 用户输入始终作为单独的子进程参数传递，不拼接进 shell 命令。
-- Codex 使用 `--sandbox workspace-write`，不会默认启用完全访问权限。
-- 先在临时目录生成内容，再原子重命名为最终工作区。
-- 不覆盖已有目录，清理范围仅限工具自己创建的临时目录。
-- 提示词通过标准输入交给剪贴板工具。
-
-## 开发与测试
+## 开发
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -93,12 +122,11 @@ python -m unittest discover -s tests -v
 python -m build
 ```
 
-更多信息请参阅 [CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md) 和
-[ROADMAP.md](ROADMAP.md)。
+CI 在 Windows、macOS、Linux 的 Python 3.10 和 3.14 上运行完整检查。另见 [CHANGELOG.md](CHANGELOG.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md) 和 [ROADMAP.md](ROADMAP.md)。
 
 ## 关于 Codex for Open Source
 
-公开一个仓库本身并不代表满足 Codex for Open Source 的审核条件。介绍本项目时只能使用真实的维护记录、真实使用情况和可验证的生态价值，不应伪造 stars、下载量或采用情况。
+公开仓库本身不能保证入选。未来如申请，只应使用真实维护、真实使用和可验证的生态价值，不伪造 stars、下载量或采用记录。本项目为独立开源项目，与 OpenAI 不存在隶属或背书关系。
 
 ## 许可证
 
