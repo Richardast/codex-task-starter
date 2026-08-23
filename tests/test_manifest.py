@@ -78,7 +78,7 @@ class ManifestTests(unittest.TestCase):
             first, _ = self._create(root, "2026-08-24", "alpha")
             self._create(root, "2026-08-25", "beta")
             task_dir, manifest = resolve_task(root, "alpha")
-            self.assertEqual(task_dir, first)
+            self.assertTrue(task_dir.samefile(first))
             self.assertEqual(manifest["id"], "2026-08-24/alpha")
             with self.assertRaises(ManifestError):
                 resolve_task(root, "2026")
