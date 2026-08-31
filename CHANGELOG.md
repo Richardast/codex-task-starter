@@ -2,6 +2,20 @@
 
 All notable changes to Codex Task Starter are documented here.
 
+## 0.3.0 — 2026-09-01
+
+### Added
+
+- `codex-start doctor` for read-only Python, Git, repository, and Codex CLI diagnostics.
+- Machine-readable diagnostic output with an explicit `quota_used: false` signal.
+- Structured bug, feature, and pull-request templates for real user feedback.
+- A support guide explaining what to report and which paths or logs to redact.
+
+### Changed
+
+- CI now installs the built wheel and verifies its console entry point before publishing artifacts.
+- Task discovery wording no longer ties manifests to a particular minor release.
+
 ## 0.2.0 — 2026-08-24
 
 ### Added

@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a focused improvement grounded in a real Codex workflow.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow problem
+      description: What recurring task is difficult today, and who experiences it?
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current workaround
+      description: Explain the Git, Codex, or manual steps currently required.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful interface and its safe failure behavior.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Project boundaries
+      options:
+        - label: This does not require force deletion or silently broaden the Codex sandbox.
+          required: true
+        - label: This request is based on a real workflow rather than simulated adoption.
+          required: true

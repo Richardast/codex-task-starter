@@ -24,6 +24,15 @@ cd codex-task-starter
 pipx install .
 ```
 
+创建任务前，可以先做只读诊断；该命令不会运行 Codex，也不会消耗 Codex 额度：
+
+```bash
+codex-start doctor --repo .
+codex-start doctor --repo . --json
+```
+
+公开粘贴 JSON 诊断结果前，请先遮盖用户名、仓库路径和可执行文件路径。
+
 ## 仓库任务流
 
 在仓库任意子目录运行，或显式传入路径：
@@ -122,7 +131,7 @@ python -m unittest discover -s tests -v
 python -m build
 ```
 
-CI 在 Windows、macOS、Linux 的 Python 3.10 和 3.14 上运行完整检查。另见 [CHANGELOG.md](CHANGELOG.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md) 和 [ROADMAP.md](ROADMAP.md)。
+CI 在 Windows、macOS、Linux 的 Python 3.10 和 3.14 上运行完整检查，并安装构建出的 wheel 验证命令入口。另见 [CHANGELOG.md](CHANGELOG.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[SUPPORT.md](SUPPORT.md) 和 [ROADMAP.md](ROADMAP.md)。
 
 ## 关于 Codex for Open Source
 

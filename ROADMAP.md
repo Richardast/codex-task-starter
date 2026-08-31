@@ -1,5 +1,11 @@
 # Roadmap
 
+## 0.3 — Diagnostics and contribution readiness
+
+- Read-only `doctor` output for Git, repository, Python, and Codex CLI support reports.
+- Structured issue and pull-request intake for real-world feedback.
+- Built-wheel installation verification in CI.
+
 ## 0.2 — Safe repository task lifecycle
 
 - Isolated Git worktrees with versioned task manifests and run logs.

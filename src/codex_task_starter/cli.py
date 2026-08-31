@@ -15,6 +15,7 @@ from typing import Any, TextIO
 
 from . import __version__
 from .clipboard import copy_to_clipboard
+from .diagnostics import collect_diagnostics, diagnostics_exit_code
 from .git_worktree import (
     GitError,
     create_repository_workspace,
@@ -48,7 +49,7 @@ EXIT_RUNNER_UNAVAILABLE = 2
 EXIT_RUNNER_FAILED = 3
 EXIT_CLEANUP_REFUSED = 4
 
-COMMANDS = {"start", "list", "show", "resume", "finish"}
+COMMANDS = {"start", "list", "show", "resume", "finish", "doctor"}
 
 
 class CliUsageError(ValueError):
@@ -96,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start.add_argument("--runner", default="codex", help="Codex CLI executable name or path")
 
-    list_parser = subparsers.add_parser("list", help="list v0.2 tasks")
+    list_parser = subparsers.add_parser("list", help="list versioned tasks")
     _add_root(list_parser)
     list_parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
 
@@ -116,6 +117,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_root(finish)
     finish.add_argument("--merged-into", help="override the recorded merge target")
     finish.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+
+    doctor = subparsers.add_parser("doctor", help="diagnose Git and Codex CLI setup")
+    doctor.add_argument("--repo", type=Path, help="also validate a repository path")
+    doctor.add_argument("--runner", default="codex", help="Codex CLI executable name or path")
+    doctor.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     return parser
 
 
@@ -473,6 +479,27 @@ def _run_finish(
     return code
 
 
+def _run_doctor(args: argparse.Namespace, *, stdout: TextIO) -> int:
+    repository = _expanded_path(args.repo) if args.repo else None
+    result = collect_diagnostics(runner=args.runner, repository=repository)
+    if args.json:
+        json.dump(result, stdout, ensure_ascii=False, indent=2)
+        stdout.write("\n")
+    else:
+        for name in ("python", "git", "codex"):
+            item = result[name]
+            marker = "OK" if item["ok"] else "FAIL"
+            detail = item.get("version") or item.get("error") or "unknown"
+            print(f"[{marker}] {name.title()}: {detail}", file=stdout)
+        if "repository" in result:
+            item = result["repository"]
+            marker = "OK" if item["ok"] else "FAIL"
+            detail = item.get("root") or item.get("error") or "unknown"
+            print(f"[{marker}] Repository: {detail}", file=stdout)
+        print("No task was created and Codex was not run; no Codex quota was used.", file=stdout)
+    return diagnostics_exit_code(result)
+
+
 def run(
     argv: Sequence[str] | None = None,
     *,
@@ -509,6 +536,8 @@ def run(
             return _run_resume(args, stdout=stdout, stderr=stderr, now=current_time)
         if args.command == "finish":
             return _run_finish(args, stdout=stdout, stderr=stderr, now=current_time)
+        if args.command == "doctor":
+            return _run_doctor(args, stdout=stdout)
         raise CliUsageError("a command or non-empty task request is required.")
     except (CliUsageError, ManifestError, GitError, OSError, ValueError) as exc:
         print(f"codex-start: error: {exc}", file=stderr)

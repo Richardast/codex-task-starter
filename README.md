@@ -1,6 +1,7 @@
 # Codex Task Starter
 
 [![CI](https://github.com/Richardast/codex-task-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Richardast/codex-task-starter/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/Richardast/codex-task-starter)](https://github.com/Richardast/codex-task-starter/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -53,6 +54,23 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 python -m pip install -e ".[dev]"
 ```
+
+Before creating a task, check the local setup without running Codex or using quota:
+
+```bash
+codex-start doctor --repo .
+```
+
+```text
+[OK] Python: 3.14.4
+[OK] Git: git version 2.54.0
+[OK] Codex: codex-cli 1.2.3
+[OK] Repository: /path/to/repository
+No task was created and Codex was not run; no Codex quota was used.
+```
+
+Use `codex-start doctor --repo . --json` for a support report. Review and redact user names,
+repository paths, and executable paths before posting it publicly.
 
 ## Repository workflow
 
@@ -182,7 +200,7 @@ python -m build
 
 CI runs the complete suite on Windows, macOS, and Linux with Python 3.10 and 3.14. See
 [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and
-[ROADMAP.md](ROADMAP.md).
+[ROADMAP.md](ROADMAP.md). For installation and environment problems, see [SUPPORT.md](SUPPORT.md).
 
 ## Open-source program note
 

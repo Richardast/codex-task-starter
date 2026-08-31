@@ -30,6 +30,16 @@ class RunnerResult:
     log_path: Path | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class RunnerProbe:
+    status: RunnerStatus
+    command: tuple[str, ...]
+    prefix: tuple[str, ...] | None = None
+    returncode: int | None = None
+    version: str | None = None
+    error: str | None = None
+
+
 def _resolve_runner(runner: str | Sequence[str]) -> tuple[str, ...] | None:
     if isinstance(runner, str):
         resolved = shutil.which(runner)
@@ -73,6 +83,62 @@ def _command(prefix: tuple[str, ...], *, resume: bool, has_prompt: bool) -> tupl
     return tuple(parts)
 
 
+def probe_codex(
+    workspace: Path,
+    *,
+    runner: str | Sequence[str] = "codex",
+) -> RunnerProbe:
+    """Check that a Codex CLI runner is executable without starting a task."""
+
+    prefix = _resolve_runner(runner)
+    if not prefix:
+        return RunnerProbe(
+            status=RunnerStatus.UNAVAILABLE,
+            command=(str(runner),),
+            error=(
+                "Codex CLI was not found on PATH. Install it or pass --runner PATH. "
+                f"Official instructions: {CODEX_INSTALL_URL}"
+            ),
+        )
+
+    command = (*prefix, "--version")
+    try:
+        checked = subprocess.run(
+            command,
+            cwd=workspace,
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        return RunnerProbe(
+            status=RunnerStatus.UNAVAILABLE,
+            command=command,
+            prefix=prefix,
+            error=_permission_error(prefix[0], exc),
+        )
+
+    if checked.returncode != 0:
+        detail = checked.stderr.strip() or checked.stdout.strip()
+        return RunnerProbe(
+            status=RunnerStatus.UNAVAILABLE,
+            command=command,
+            prefix=prefix,
+            returncode=checked.returncode,
+            error=detail or "Codex runner version check failed.",
+        )
+
+    return RunnerProbe(
+        status=RunnerStatus.SUCCEEDED,
+        command=command,
+        prefix=prefix,
+        returncode=0,
+        version=(checked.stdout.strip() or checked.stderr.strip() or "unknown"),
+    )
+
+
 def run_codex(
     workspace: Path,
     prompt: str | None,
@@ -88,46 +154,17 @@ def run_codex(
     selected output, and optionally persisted to a task-owned log file.
     """
 
-    prefix = _resolve_runner(runner)
-    if not prefix:
+    probe = probe_codex(workspace, runner=runner)
+    if probe.status is RunnerStatus.UNAVAILABLE:
         return RunnerResult(
             status=RunnerStatus.UNAVAILABLE,
-            command=(str(runner),),
-            error=(
-                "Codex CLI was not found on PATH. Install it or pass --runner PATH. "
-                f"Official instructions: {CODEX_INSTALL_URL}"
-            ),
+            command=probe.command,
+            returncode=probe.returncode,
+            error=probe.error,
             log_path=log_path,
         )
-
-    preflight = (*prefix, "--version")
-    try:
-        checked = subprocess.run(
-            preflight,
-            cwd=workspace,
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-    except OSError as exc:
-        return RunnerResult(
-            status=RunnerStatus.UNAVAILABLE,
-            command=preflight,
-            error=_permission_error(prefix[0], exc),
-            log_path=log_path,
-        )
-
-    if checked.returncode != 0:
-        detail = checked.stderr.strip() or checked.stdout.strip()
-        return RunnerResult(
-            status=RunnerStatus.UNAVAILABLE,
-            command=preflight,
-            returncode=checked.returncode,
-            error=detail or "Codex runner version check failed.",
-            log_path=log_path,
-        )
+    assert probe.prefix is not None
+    prefix = probe.prefix
 
     command = _command(prefix, resume=resume, has_prompt=prompt is not None)
     selected_output = output or sys.stdout

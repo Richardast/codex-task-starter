@@ -135,6 +135,28 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, cli.EXIT_CLEANUP_REFUSED)
         self.assertIn("preserved", stderr.getvalue())
 
+    def test_doctor_json_reports_no_quota_and_runner_exit_code(self) -> None:
+        diagnostic = {
+            "ok": False,
+            "quota_used": False,
+            "platform": {"system": "Test", "release": "1", "machine": "x64"},
+            "python": {"ok": True, "version": "3.14", "executable": "python"},
+            "git": {"ok": True, "version": "git version 2.50"},
+            "codex": {
+                "ok": False,
+                "command": ["codex"],
+                "version": None,
+                "returncode": None,
+                "error": "not installed",
+            },
+        }
+        stdout = io.StringIO()
+        with mock.patch("codex_task_starter.cli.collect_diagnostics", return_value=diagnostic):
+            code = cli.run(["doctor", "--json"], stdout=stdout)
+
+        self.assertEqual(code, cli.EXIT_RUNNER_UNAVAILABLE)
+        self.assertFalse(json.loads(stdout.getvalue())["quota_used"])
+
     def test_guided_mode_adds_answers(self) -> None:
         answers = iter(["Useful tool", "A CSV file", "Tests pass"])
         with tempfile.TemporaryDirectory() as temporary:

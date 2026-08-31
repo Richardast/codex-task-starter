@@ -47,6 +47,8 @@ jobs:
           cache: pip
       - run: python -m pip install build
       - run: python -m build
+      - name: Verify built wheel and console command
+        run: python -m pip install --force-reinstall dist/*.whl && codex-start --version
       - uses: actions/upload-artifact@v7
         with:
           name: distributions

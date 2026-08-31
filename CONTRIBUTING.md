@@ -2,6 +2,10 @@
 
 Thanks for helping improve Codex Task Starter.
 
+Bug reports should include reproduction steps and redacted output from
+`codex-start doctor --repo PATH --json`. Please describe whether the task directory, worktree, and
+branch were preserved. See [SUPPORT.md](SUPPORT.md) before sharing logs or local paths.
+
 ## Development setup
 
 ```bash
@@ -27,5 +31,6 @@ python -m build
 - Preserve the dependency-free runtime unless there is a compelling reason to change it.
 - Do not weaken subprocess isolation or silently broaden Codex permissions.
 - Update both READMEs when changing documented CLI behavior.
+- Ground new features in a real, repeatable Codex maintainer workflow.
 
 By contributing, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
