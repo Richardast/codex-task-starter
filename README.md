@@ -26,6 +26,24 @@ single lifecycle:
 one-line request -> isolated worktree -> task.json + logs -> codex exec -> resume -> guarded finish
 ```
 
+## Where this fits in the ecosystem
+
+An open [Codex CLI worktree request](https://github.com/openai/codex/issues/12862) documents demand
+for one-command isolated sessions. Mature general-purpose tools such as
+[Worktrunk](https://github.com/max-sixty/worktrunk) already manage Git worktrees, so Codex Task
+Starter deliberately does not duplicate a full worktree manager. It owns the smaller Codex-specific
+layer:
+
+- a durable task contract outside the worktree;
+- first-run and `resume --last` history with local logs;
+- conservative cleanup that treats uncertain state as data to preserve;
+- a dependency-free, local-only path that never commits, pushes, merges, or opens pull requests.
+
+The project also keeps `workspace-write` instead of broadening Codex permissions. The open
+[Codex gitdir sandbox request](https://github.com/openai/codex/issues/14338) explains why some Git
+metadata operations remain a human review step. This tool is therefore complementary to Codex and
+general worktree managers: it supplies a task lifecycle without taking over repository ownership.
+
 ## Requirements and installation
 
 - Python 3.10 or newer.

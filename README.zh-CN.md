@@ -6,6 +6,19 @@
 
 这是一个轻量、local-first、运行时零第三方依赖的 Codex 任务层，不打算替代通用 worktree 管理器、任务看板、PR 机器人或多代理编排框架。
 
+## 在生态中的定位
+
+Codex 上游仍有公开的[一键创建 worktree 会话需求](https://github.com/openai/codex/issues/12862)。与此同时，
+[Worktrunk](https://github.com/max-sixty/worktrunk) 等成熟工具已经覆盖通用 Git worktree 管理，因此本项目不会重复建设完整的 worktree 管理器，而只负责 Codex 专用的一层：
+
+- 把完整任务合同持久化在 worktree 外；
+- 记录首次执行、`resume --last` 和本地日志；
+- 对不确定状态一律保留数据，拒绝危险清理；
+- 保持零运行时依赖、仅在本地工作，不自动 commit、push、merge 或创建 PR。
+
+项目也不会为了方便而扩大 Codex 权限。上游仍在讨论
+[workspace-write 下的 gitdir 写入限制](https://github.com/openai/codex/issues/14338)，所以 Git 元数据操作继续交给用户审核。本项目与 Codex 及通用 worktree 工具是互补关系：提供安全的任务生命周期，但不接管仓库。
+
 ## 安装要求
 
 - Python 3.10+
