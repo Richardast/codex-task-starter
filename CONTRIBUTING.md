@@ -2,9 +2,10 @@
 
 Thanks for helping improve Codex Task Starter.
 
-Bug reports should include reproduction steps and redacted output from
-`codex-start doctor --repo PATH --json`. Please describe whether the task directory, worktree, and
-branch were preserved. See [SUPPORT.md](SUPPORT.md) before sharing logs or local paths.
+Bug reports should include reproduction steps and output from
+`codex-start doctor --repo PATH --share`. Please describe whether the task directory, worktree,
+and branch were preserved. See [SUPPORT.md](SUPPORT.md) before sharing logs or local paths. If you
+are validating the normal lifecycle rather than reporting a defect, use [VALIDATION.md](VALIDATION.md).
 
 ## Development setup
 

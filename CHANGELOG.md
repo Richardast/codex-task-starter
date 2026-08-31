@@ -2,6 +2,18 @@
 
 All notable changes to Codex Task Starter are documented here.
 
+## 0.3.1 — 2026-09-01
+
+### Added
+
+- `codex-start doctor --share` for a path-free public diagnostics report.
+- A quota-free independent validation checklist and structured GitHub report form.
+
+### Changed
+
+- Support and bug-report guidance now defaults to share-safe output while retaining detailed
+  `--json` diagnostics for local troubleshooting.
+
 ## 0.3.0 — 2026-09-01
 
 ### Added

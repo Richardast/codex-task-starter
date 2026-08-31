@@ -69,8 +69,17 @@ codex-start doctor --repo .
 No task was created and Codex was not run; no Codex quota was used.
 ```
 
-Use `codex-start doctor --repo . --json` for a support report. Review and redact user names,
-repository paths, and executable paths before posting it publicly.
+Use `codex-start doctor --repo . --share` for a path-free public support report. Detailed
+`--json` output can contain repository and executable paths and should remain private unless you
+review and redact it.
+
+## Independent validation
+
+The quota-free [validation checklist](VALIDATION.md) exercises setup, inspection, and guarded
+cleanup on a real Git installation without running `codex exec`. Independent users can submit the
+result through the structured
+[real-world validation form](https://github.com/Richardast/codex-task-starter/issues/new?template=real_world_validation.yml).
+Maintainer tests, stars, and generated reports are deliberately not presented as adoption.
 
 ## Repository workflow
 
@@ -200,7 +209,8 @@ python -m build
 
 CI runs the complete suite on Windows, macOS, and Linux with Python 3.10 and 3.14. See
 [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and
-[ROADMAP.md](ROADMAP.md). For installation and environment problems, see [SUPPORT.md](SUPPORT.md).
+[ROADMAP.md](ROADMAP.md). For installation and environment problems, see [SUPPORT.md](SUPPORT.md);
+for a quota-free real-repository check, see [VALIDATION.md](VALIDATION.md).
 
 ## Open-source program note
 

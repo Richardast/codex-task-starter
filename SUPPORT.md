@@ -10,13 +10,15 @@ Run the read-only diagnostic command from the affected environment:
 
 ```bash
 codex-start doctor --repo /path/to/repository
-codex-start doctor --repo /path/to/repository --json
+codex-start doctor --repo /path/to/repository --share
 ```
 
 `doctor` checks Python, Git, the optional repository path, and `codex --version`. It does not create
 a task, invoke `codex exec`, or use Codex quota.
 
-Before sharing JSON output, redact:
+`--share` removes repository paths, executable paths, command contents, and raw error messages.
+It still includes platform and tool versions, so review it before posting. Detailed `--json`
+output can include:
 
 - user names and home-directory paths;
 - private repository names and locations;
@@ -25,6 +27,7 @@ Before sharing JSON output, redact:
 ## Where to ask
 
 - Reproducible defect: use the bug report template.
+- Successful or unsuccessful quota-free lifecycle check: use the real-world validation template.
 - Proposed behavior based on a concrete workflow: use the feature request template.
 - Suspected vulnerability: follow [SECURITY.md](SECURITY.md) and use a private advisory.
 - Questions about installing or using the Codex CLI itself: use the official

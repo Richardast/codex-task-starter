@@ -1,0 +1,62 @@
+name: Real-world validation
+description: Share an independent, quota-free worktree lifecycle result.
+title: "[Validation]: "
+labels:
+  - validation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing on a real Git installation. Follow [VALIDATION.md](https://github.com/Richardast/codex-task-starter/blob/main/VALIDATION.md); the documented path does not run `codex exec` or use Codex quota.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Share-safe doctor output
+      description: Paste the result of `codex-start doctor --repo . --share` after reviewing it.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: repository_kind
+    attributes:
+      label: Repository kind
+      description: Language and shape only; do not disclose a private repository name.
+      placeholder: Python monorepo, Rust CLI, JavaScript library...
+    validations:
+      required: true
+  - type: textarea
+    id: lifecycle
+    attributes:
+      label: Lifecycle result
+      description: Describe start --prepare-only, list/show, and finish results, including whether the worktree and branch were safely removed.
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: Friction or missing behavior
+      description: What was confusing, failed, or required a workaround? "None" is a valid answer.
+    validations:
+      required: true
+  - type: checkboxes
+    id: evidence
+    attributes:
+      label: Evidence statement
+      options:
+        - label: I personally ran these steps on a real Git installation.
+          required: true
+        - label: I am not the project maintainer and this is not a generated or paid endorsement.
+          required: true
+        - label: I reviewed the report and removed secrets or identifying private details.
+          required: true

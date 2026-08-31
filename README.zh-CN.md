@@ -28,10 +28,16 @@ pipx install .
 
 ```bash
 codex-start doctor --repo .
-codex-start doctor --repo . --json
+codex-start doctor --repo . --share
 ```
 
-公开粘贴 JSON 诊断结果前，请先遮盖用户名、仓库路径和可执行文件路径。
+`--share` 会删除仓库路径、可执行文件路径、命令内容和原始错误信息。详细的 `--json` 输出可能包含本地路径，不应未经检查直接公开。
+
+## 独立验证
+
+[五分钟验证清单](VALIDATION.md)可以在真实 Git 仓库中检查创建、查看和安全清理流程，全程不运行 `codex exec`、不消耗 Codex 额度。独立用户可以通过
+[真实场景验证表单](https://github.com/Richardast/codex-task-starter/issues/new?template=real_world_validation.yml)
+提交结果；维护者自己的测试、star 和自动生成报告不会被冒充为采用证据。
 
 ## 仓库任务流
 

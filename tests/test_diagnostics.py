@@ -6,7 +6,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from codex_task_starter.diagnostics import collect_diagnostics, diagnostics_exit_code
+from codex_task_starter.diagnostics import (
+    collect_diagnostics,
+    diagnostics_exit_code,
+    shareable_diagnostics,
+)
 from codex_task_starter.runner import RunnerProbe, RunnerStatus
 
 
@@ -76,6 +80,49 @@ class DiagnosticsTests(unittest.TestCase):
 
         self.assertFalse(result["git"]["ok"])
         self.assertEqual(diagnostics_exit_code(result), 1)
+
+    def test_shareable_report_omits_paths_commands_and_errors(self) -> None:
+        private = r"C:\Users\secret\private-repository"
+        result = {
+            "codex_task_starter_version": "0.3.1",
+            "ok": False,
+            "quota_used": False,
+            "platform": {"system": "Windows", "release": "11", "machine": "AMD64"},
+            "python": {"ok": True, "version": "3.14", "executable": private},
+            "git": {
+                "ok": True,
+                "version": f"git version 2.50 from {private}",
+                "executable": private,
+                "returncode": 0,
+            },
+            "codex": {
+                "ok": False,
+                "command": [private, "--version"],
+                "version": f"codex-cli 1.2.3 from {private}",
+                "returncode": None,
+                "error": f"Could not execute {private}",
+            },
+            "repository": {
+                "ok": False,
+                "requested": private,
+                "root": None,
+                "returncode": 128,
+                "error": f"not a repository: {private}",
+            },
+        }
+
+        shared = shareable_diagnostics(result)
+        serialized = str(shared)
+
+        self.assertTrue(shared["redacted"])
+        self.assertFalse(shared["quota_used"])
+        self.assertEqual(shared["repository"], {"checked": True, "ok": False, "returncode": 128})
+        self.assertEqual(shared["git"]["version"], "2.50")
+        self.assertEqual(shared["codex"]["version"], "1.2.3")
+        self.assertNotIn(private, serialized)
+        self.assertNotIn("executable", serialized)
+        self.assertNotIn("command", serialized)
+        self.assertNotIn("error", serialized)
 
 
 if __name__ == "__main__":

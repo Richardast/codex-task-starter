@@ -23,7 +23,7 @@ body:
     id: diagnostics
     attributes:
       label: Redacted doctor output
-      description: Run `codex-start doctor --repo PATH --json` and redact user names and private paths.
+      description: Run `codex-start doctor --repo PATH --share` and review the path-free result.
       render: json
     validations:
       required: true

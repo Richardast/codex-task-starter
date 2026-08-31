@@ -15,7 +15,7 @@ from typing import Any, TextIO
 
 from . import __version__
 from .clipboard import copy_to_clipboard
-from .diagnostics import collect_diagnostics, diagnostics_exit_code
+from .diagnostics import collect_diagnostics, diagnostics_exit_code, shareable_diagnostics
 from .git_worktree import (
     GitError,
     create_repository_workspace,
@@ -121,7 +121,13 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="diagnose Git and Codex CLI setup")
     doctor.add_argument("--repo", type=Path, help="also validate a repository path")
     doctor.add_argument("--runner", default="codex", help="Codex CLI executable name or path")
-    doctor.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    doctor_output = doctor.add_mutually_exclusive_group()
+    doctor_output.add_argument("--json", action="store_true", help="emit detailed JSON")
+    doctor_output.add_argument(
+        "--share",
+        action="store_true",
+        help="emit path-free JSON suitable for a public issue",
+    )
     return parser
 
 
@@ -482,8 +488,9 @@ def _run_finish(
 def _run_doctor(args: argparse.Namespace, *, stdout: TextIO) -> int:
     repository = _expanded_path(args.repo) if args.repo else None
     result = collect_diagnostics(runner=args.runner, repository=repository)
-    if args.json:
-        json.dump(result, stdout, ensure_ascii=False, indent=2)
+    if args.json or args.share:
+        payload = shareable_diagnostics(result) if args.share else result
+        json.dump(payload, stdout, ensure_ascii=False, indent=2)
         stdout.write("\n")
     else:
         for name in ("python", "git", "codex"):
