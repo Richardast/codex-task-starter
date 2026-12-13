@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -25,12 +26,16 @@ if sys.argv[1:] == ["--version"]:
 output = pathlib.Path(os.environ["FAKE_CODEX_OUTPUT"])
 payload = {"args": sys.argv[1:], "stdin": sys.stdin.read()}
 output.write_text(json.dumps(payload), encoding="utf-8")
-print("fake streamed output")
+print(json.dumps({"type": "thread.started", "thread_id": "0199a213-81c0-7800-8aa1-bbab2a035a53"}))
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message",
+                                                    "text": "fake streamed output"}}))
 raise SystemExit(int(os.environ.get("FAKE_CODEX_EXIT", "0")))
 """
 
 
 class RunnerTests(unittest.TestCase):
+    session = "0199a213-81c0-7800-8aa1-bbab2a035a53"
+
     def _fake_runner(self, directory: Path) -> tuple[str, str]:
         script = directory / "fake_codex.py"
         script.write_text(textwrap.dedent(FAKE_CODEX), encoding="utf-8")
@@ -41,6 +46,7 @@ class RunnerTests(unittest.TestCase):
             workspace = Path(temporary)
             output = workspace / "payload.json"
             log = workspace / "run.log"
+            terminal = io.StringIO()
             prompt = 'hello"; touch PWNED; #\nsecond line'
             with mock.patch.dict(os.environ, {"FAKE_CODEX_OUTPUT": str(output)}, clear=False):
                 result = run_codex(
@@ -48,16 +54,21 @@ class RunnerTests(unittest.TestCase):
                     prompt,
                     runner=self._fake_runner(workspace),
                     log_path=log,
+                    output=terminal,
                 )
 
             self.assertEqual(result.status, RunnerStatus.SUCCEEDED)
             payload = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(payload["args"], ["exec", "--sandbox", "workspace-write", "-"])
+            self.assertEqual(result.session_id, self.session)
+            self.assertEqual(
+                payload["args"], ["exec", "--sandbox", "workspace-write", "--json", "-"]
+            )
             self.assertEqual(payload["stdin"], prompt)
-            self.assertIn("fake streamed output", log.read_text(encoding="utf-8"))
+            self.assertEqual(terminal.getvalue(), "fake streamed output\n")
+            self.assertIn(self.session, log.read_text(encoding="utf-8"))
             self.assertFalse((workspace / "PWNED").exists())
 
-    def test_resume_uses_last_and_optional_stdin(self) -> None:
+    def test_resume_uses_exact_session_and_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
             output = workspace / "payload.json"
@@ -66,13 +77,23 @@ class RunnerTests(unittest.TestCase):
                     workspace,
                     "continue safely",
                     runner=self._fake_runner(workspace),
-                    resume=True,
+                    session_id=self.session,
                 )
             payload = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(result.status, RunnerStatus.SUCCEEDED)
             self.assertEqual(
                 payload["args"],
-                ["exec", "--sandbox", "workspace-write", "resume", "--last", "-"],
+                [
+                    "exec",
+                    "--sandbox",
+                    "workspace-write",
+                    "--json",
+                    "-C",
+                    str(workspace),
+                    "resume",
+                    self.session,
+                    "-",
+                ],
             )
             self.assertEqual(payload["stdin"], "continue safely")
 
@@ -87,6 +108,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result.status, RunnerStatus.FAILED)
             self.assertEqual(result.returncode, 9)
             self.assertTrue(result.started)
+        self.assertEqual(result.session_id, self.session)
 
     def test_missing_runner_is_unavailable(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -108,7 +130,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_windows_desktop_alias_has_actionable_diagnostic(self) -> None:
         desktop_binary = (
-            r"C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.0_x64__id\\resources\\codex.exe"
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_1.0_x64__id\resources\codex.exe"
         )
         with tempfile.TemporaryDirectory() as temporary:
             with (

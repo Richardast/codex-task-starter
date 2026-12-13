@@ -1,5 +1,10 @@
 # Roadmap
 
+## 0.4 — Resume the recorded Codex session
+
+- Save the exact session UUID with the task's local run history.
+- Resume in the task workspace and attach older tasks to a verified session.
+
 ## 0.3 — Diagnostics and contribution readiness
 
 - Read-only `doctor` output for Git, repository, Python, and Codex CLI support reports.

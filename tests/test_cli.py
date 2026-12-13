@@ -11,7 +11,7 @@ from unittest import mock
 from codex_task_starter import cli
 from codex_task_starter.clipboard import ClipboardResult
 from codex_task_starter.git_worktree import FinishResult
-from codex_task_starter.manifest import load_manifest
+from codex_task_starter.manifest import load_manifest, save_manifest
 from codex_task_starter.runner import RunnerResult, RunnerStatus
 
 
@@ -22,6 +22,7 @@ class InteractiveInput(io.StringIO):
 
 class CliTests(unittest.TestCase):
     now = datetime(2026, 8, 20, 12, 34, 56)
+    session = "0199a213-81c0-7800-8aa1-bbab2a035a53"
 
     def test_empty_request_returns_one(self) -> None:
         stderr = io.StringIO()
@@ -80,12 +81,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(task_id, "2026-08-20/build")
         self.assertTrue(json.loads(shown.getvalue())["live"]["workspace_exists"])
 
-    def test_resume_starts_prepared_task_then_resumes_last_session(self) -> None:
+    def test_resume_starts_prepared_task_then_resumes_recorded_session(self) -> None:
         succeeded = RunnerResult(
             status=RunnerStatus.SUCCEEDED,
             command=("codex",),
             returncode=0,
             started=True,
+            session_id=self.session,
         )
         with tempfile.TemporaryDirectory() as temporary:
             cli.run(
@@ -96,7 +98,7 @@ class CliTests(unittest.TestCase):
             task_id = "2026-08-20/build"
             with mock.patch("codex_task_starter.cli.run_codex", return_value=succeeded) as runner:
                 first = cli.run(
-                    ["resume", task_id, "--root", temporary],
+                    ["resume", task_id, "read the exports first", "--root", temporary],
                     stdout=io.StringIO(),
                     now=self.now,
                 )
@@ -109,10 +111,75 @@ class CliTests(unittest.TestCase):
             manifest = load_manifest(Path(temporary) / task_id)
 
         self.assertEqual((first, second), (cli.EXIT_OK, cli.EXIT_OK))
-        self.assertFalse(runner.call_args_list[0].kwargs["resume"])
-        self.assertTrue(runner.call_args_list[1].kwargs["resume"])
+        self.assertIsNone(runner.call_args_list[0].kwargs["session_id"])
+        self.assertIn("Build", runner.call_args_list[0].args[1])
+        self.assertIn("read the exports first", runner.call_args_list[0].args[1])
+        self.assertEqual(runner.call_args_list[1].kwargs["session_id"], self.session)
         self.assertEqual(runner.call_args_list[1].args[1], "continue safely")
         self.assertEqual(len(manifest["runs"]), 2)
+        self.assertEqual(manifest["runs"][0]["session_id"], self.session)
+
+    def test_legacy_task_requires_verified_id_and_persists_it(self) -> None:
+        succeeded = RunnerResult(
+            status=RunnerStatus.SUCCEEDED, command=("codex",), returncode=0, started=True
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            stdout, stderr = io.StringIO(), io.StringIO()
+            options = ["--root", temporary]
+            cli.run(["start", "Build", "--prepare-only", *options], stdout=stdout, now=self.now)
+            task_id = "2026-08-20/build"
+            task_dir = Path(temporary) / task_id
+            manifest = load_manifest(task_dir)
+            manifest["runs"] = [{"started": True, "runner_status": "succeeded"}]
+            save_manifest(task_dir, manifest)
+
+            with mock.patch("codex_task_starter.cli.run_codex", return_value=succeeded) as runner:
+                command = ["resume", task_id, *options]
+                self.assertEqual(cli.run(command, stderr=stderr, now=self.now), cli.EXIT_ERROR)
+                self.assertIn("--session-id", stderr.getvalue())
+                runner.assert_not_called()
+                self.assertEqual(
+                    cli.run([*command, "--session-id", self.session], stdout=stdout, now=self.now),
+                    cli.EXIT_OK,
+                )
+                self.assertEqual(runner.call_args.kwargs["session_id"], self.session)
+                self.assertEqual(runner.call_args.args[1], "Continue working on the existing task.")
+                other_session = "11111111-1111-4111-8111-111111111111"
+                self.assertEqual(
+                    cli.run([*command, "--session-id", other_session], stderr=stderr, now=self.now),
+                    cli.EXIT_ERROR,
+                )
+                self.assertIn("different Codex session", stderr.getvalue())
+                runner.assert_called_once()
+            self.assertEqual(load_manifest(task_dir)["runs"][-1]["session_id"], self.session)
+
+    def test_resume_retries_first_launch_when_no_session_was_created(self) -> None:
+        failed = RunnerResult(
+            status=RunnerStatus.FAILED, command=("codex",), returncode=1, started=True
+        )
+        succeeding = RunnerResult(
+            status=RunnerStatus.SUCCEEDED, command=("codex",), session_id=self.session
+        )
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch("codex_task_starter.cli.run_codex", side_effect=[failed, succeeding]) as run,
+            mock.patch("codex_task_starter.cli._print_fallback"),
+        ):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            options = ["--root", temporary]
+            self.assertEqual(
+                cli.run(["start", "Build", *options], stdout=stdout, stderr=stderr, now=self.now),
+                cli.EXIT_RUNNER_FAILED,
+            )
+            self.assertEqual(
+                cli.run(["resume", "build", *options], stdout=stdout, stderr=stderr, now=self.now),
+                cli.EXIT_OK,
+            )
+            self.assertIsNone(run.call_args.kwargs["session_id"])
+            self.assertEqual(
+                load_manifest(Path(temporary) / "2026-08-20/build")["runs"][-1]["session_id"],
+                self.session,
+            )
 
     def test_finish_refusal_returns_four_without_deleting(self) -> None:
         manifest = {"id": "2026-08-20/repo-task", "kind": "worktree"}

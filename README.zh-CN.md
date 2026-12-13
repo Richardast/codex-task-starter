@@ -6,18 +6,10 @@
 
 这是一个轻量、local-first、运行时零第三方依赖的 Codex 任务层，不打算替代通用 worktree 管理器、任务看板、PR 机器人或多代理编排框架。
 
-## 在生态中的定位
+## 什么时候用
 
-Codex 上游仍有公开的[一键创建 worktree 会话需求](https://github.com/openai/codex/issues/12862)。与此同时，
-[Worktrunk](https://github.com/max-sixty/worktrunk) 等成熟工具已经覆盖通用 Git worktree 管理，因此本项目不会重复建设完整的 worktree 管理器，而只负责 Codex 专用的一层：
-
-- 把完整任务合同持久化在 worktree 外；
-- 记录首次执行、`resume --last` 和本地日志；
-- 对不确定状态一律保留数据，拒绝危险清理；
-- 保持零运行时依赖、仅在本地工作，不自动 commit、push、merge 或创建 PR。
-
-项目也不会为了方便而扩大 Codex 权限。上游仍在讨论
-[workspace-write 下的 gitdir 写入限制](https://github.com/openai/codex/issues/14338)，所以 Git 元数据操作继续交给用户审核。本项目与 Codex 及通用 worktree 工具是互补关系：提供安全的任务生命周期，但不接管仓库。
+只需在独立工作区跑一次 Codex 时，可以用 Codex 自带的 `codex exec --worktree`。需要分几次完成、审核或交接任务时，本工具会在 worktree 外保存任务说明、准确的会话 ID 和运行日志，并在清理前检查 Git 状态。仅用 Git 和 Python 就能准备、查看和收尾。
+[Codex CLI 命令参考](https://learn.chatgpt.com/docs/cli/reference#codex-exec)
 
 ## 安装要求
 
@@ -73,7 +65,7 @@ codex-start start "增加 CSV 导出和回归测试" --repo . --prepare-only
 去掉 `--prepare-only` 后，完整任务合同只通过 stdin 交给：
 
 ```text
-codex exec --sandbox workspace-write -
+codex exec --sandbox workspace-write --json -
 ```
 
 查看、启动和恢复：
@@ -85,6 +77,8 @@ codex-start show 2026-08-24/my-repo-csv-export
 codex-start resume 2026-08-24/my-repo-csv-export
 codex-start resume 2026-08-24/my-repo-csv-export "继续补异常场景测试"
 ```
+
+`show` 会显示保存的会话 ID，`resume` 按该 ID 恢复。对于 0.4 以前已运行的任务，或首次执行中断、来不及保存 ID 的任务，先通过 Codex 或任务日志确认原会话 ID，再执行 `codex-start resume TASK-ID --session-id UUID`。恢复时仍使用任务对应的工作区和 `workspace-write`。
 
 你审核、提交并合并任务分支后，再执行：
 
@@ -121,7 +115,7 @@ codex-start start "指定 CLI" --runner C:\tools\codex.exe
 - Git 和 Codex 都使用参数数组调用，不经过 shell。
 - 需求及恢复要求只通过 stdin 传给 Codex。
 - 固定使用 `workspace-write`，不自动切换完全访问权限。
-- `task.json` 采用版本化 schema 和原子替换，运行输出写入 `logs/`。
+- `task.json` 采用版本化 schema 和原子替换。终端实时显示 Codex 消息与命令，`logs/` 保存原始事件及错误输出，其中可能包含任务内容。
 - 创建失败只回滚本次拥有的目录和分支；无法确认的数据一律保留。
 - 仓库模式不在 worktree 中创建或覆盖 `AGENTS.md`，会继承项目原有说明。
 - 不自动 fetch、push、commit、merge、开 PR 或操作远程仓库。

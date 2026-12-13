@@ -4,14 +4,13 @@ This five-minute check helps maintainers verify Codex Task Starter on real Git i
 does not run `codex exec` or use Codex quota. Please use a repository where creating and removing a
 temporary worktree is acceptable.
 
-## 1. Install the tagged version
+## 1. Install from the repository
 
 ```bash
-pipx install "git+https://github.com/Richardast/codex-task-starter.git@v0.3.1"
+pipx install "git+https://github.com/Richardast/codex-task-starter.git"
 ```
 
-Use `pipx install --force "git+https://github.com/Richardast/codex-task-starter.git@v0.3.1"`
-if another version is already installed.
+Use `pipx upgrade codex-task-starter` if you already installed from the same source.
 
 ## 2. Produce a path-free environment report
 
@@ -23,6 +22,7 @@ codex-start doctor --repo . --share
 
 `--share` omits repository paths, executable paths, command contents, and raw error messages. It
 still includes operating-system and tool versions, so review the output before posting it.
+Exit code 2 means the Codex CLI is unavailable. You can still run the Git-only steps below.
 
 ## 3. Exercise the worktree lifecycle without Codex
 
@@ -31,13 +31,15 @@ codex-start start "Validate safe worktree setup" --repo . --prepare-only
 codex-start list
 codex-start show TASK-ID
 git worktree list
-codex-start finish TASK-ID
 ```
 
-Replace `TASK-ID` with the ID printed by `start`. The prepared branch contains no changes, so
-`finish` should remove its clean worktree and branch.
-If any safety check fails, stop and report the result; never delete the worktree manually just to
-make this validation pass.
+Replace `TASK-ID` with the ID printed by `start`. Check that the worktree and branch are
+listed and that the source checkout stays clean.
+
+To check refusal, create an untracked file with a unique name inside the disposable worktree.
+Run `codex-start finish TASK-ID` and expect exit code 4. Check that the test file, worktree,
+and branch remain. Once you remove just the test file, retry `finish`. It should remove the
+clean worktree and branch while retaining `TASK.md` and `task.json`.
 
 ## 4. Report the result
 

@@ -27,13 +27,12 @@ from .manifest import (
     ManifestError,
     append_run,
     discover_tasks,
-    has_started_session,
     iso_timestamp,
     resolve_task,
     update_manifest,
     workspace_path,
 )
-from .runner import RunnerResult, RunnerStatus, run_codex
+from .runner import RunnerResult, RunnerStatus, run_codex, session_uuid
 from .workspace import (
     GuidedAnswers,
     create_workspace,
@@ -109,6 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     resume = subparsers.add_parser("resume", help="start or resume a prepared task")
     resume.add_argument("task_id")
     resume.add_argument("follow_up", nargs="?", help="optional instruction for the resumed session")
+    resume.add_argument("--session-id", help="attach a known Codex session UUID to a legacy task")
     _add_root(resume)
     resume.add_argument("--runner", default="codex", help="Codex CLI executable name or path")
 
@@ -183,12 +183,20 @@ def _log_path(task_dir: Path, manifest: dict[str, Any], mode: str, now: datetime
     return task_dir / "logs" / filename
 
 
+def _recorded_session(runs: Sequence[object]) -> str | None:
+    for run in reversed(runs):
+        if isinstance(run, dict) and (session := session_uuid(run.get("session_id"))):
+            return session
+    return None
+
+
 def _finish_run(
     task_dir: Path,
     manifest: dict[str, Any],
     result: RunnerResult,
     *,
     now: datetime,
+    requested_session: str | None,
 ) -> dict[str, Any]:
     runs = [dict(run) for run in manifest["runs"]]
     latest = runs[-1]
@@ -199,6 +207,8 @@ def _finish_run(
             "runner_status": result.status.value,
             "started": result.started,
             "error": result.error,
+            "session_id": result.session_id
+            or (requested_session if result.status is RunnerStatus.SUCCEEDED else None),
         }
     )
     runs[-1] = latest
@@ -219,19 +229,40 @@ def _execute_task(
     stdout: TextIO,
     stderr: TextIO,
     now: datetime,
+    session_id: str | None = None,
 ) -> int:
     workspace = workspace_path(task_dir, manifest)
     if not workspace.is_dir():
         print(f"codex-start: task workspace is missing: {workspace}", file=stderr)
         return EXIT_ERROR
 
-    previous_session = has_started_session(manifest.get("runs", []))
-    mode = "resume" if previous_session else "start"
-    if previous_session:
-        prompt = follow_up.strip() if follow_up and follow_up.strip() else None
+    runs = [run for run in manifest["runs"] if isinstance(run, dict)]
+    saved_session = _recorded_session(runs)
+    if session_id is not None and saved_session not in (None, session_id):
+        raise CliUsageError("This task already has a different Codex session ID.")
+    session_id = saved_session or session_id
+    if session_id is None and any(
+        run.get("runner_status") == "running"
+        or (
+            run.get("started") is True
+            and ("session_id" not in run or run.get("runner_status") == "succeeded")
+        )
+        for run in runs
+    ):
+        raise CliUsageError(
+            "This task has no recorded Codex session ID. "
+            "Use resume TASK-ID --session-id UUID after verifying the intended session."
+        )
+
+    mode = "resume" if session_id else "start"
+    follow_up = (follow_up or "").strip()
+    if session_id:
+        prompt = follow_up or "Continue working on the existing task."
     else:
         contract = (task_dir / "TASK.md").read_text(encoding="utf-8")
         prompt = render_codex_prompt(contract)
+        if follow_up:
+            prompt += f"\n\nAdditional instruction:\n{follow_up}"
 
     log_path = _log_path(task_dir, manifest, mode, now)
     run_record = {
@@ -242,6 +273,7 @@ def _execute_task(
         "returncode": None,
         "started": False,
         "error": None,
+        "session_id": saved_session,
         "log": log_path.relative_to(task_dir).as_posix(),
     }
     running = append_run(manifest, run_record)
@@ -250,16 +282,18 @@ def _execute_task(
         workspace,
         prompt,
         runner=runner,
-        resume=previous_session,
+        session_id=session_id,
         log_path=log_path,
         output=stdout,
     )
-    _finish_run(task_dir, manifest, result, now=now)
+    _finish_run(task_dir, manifest, result, now=now, requested_session=session_id)
 
     fallback_prompt = prompt or render_codex_prompt(
         (task_dir / "TASK.md").read_text(encoding="utf-8")
     )
     if result.status is RunnerStatus.SUCCEEDED:
+        if result.session_id is None and session_id is None:
+            print("Warning: Codex did not report a session ID for this run.", file=stderr)
         print(f"Codex run completed. Log: {log_path}", file=stdout)
         return EXIT_OK
     if result.status is RunnerStatus.UNAVAILABLE:
@@ -286,7 +320,7 @@ def _run_start(
         raise CliUsageError("a non-empty task request is required.")
     guided = _collect_guided(stdin=stdin, input_func=input_func) if args.guided else None
     root = _task_root(args.root)
-    command = (args.runner, "exec", "--sandbox", "workspace-write", "-")
+    command = (args.runner, "exec", "--sandbox", "workspace-write", "--json", "-")
 
     if args.repo:
         plan = plan_repository_workspace(
@@ -377,7 +411,7 @@ def _run_list(args: argparse.Namespace, *, stdout: TextIO, stderr: TextIO) -> in
         stdout.write("\n")
         return EXIT_OK
     if not discovered.tasks:
-        print(f"No v0.2 tasks found under {root}.", file=stdout)
+        print(f"No recorded tasks found under {root}.", file=stdout)
         return EXIT_OK
     print("STATUS              KIND        TASK ID", file=stdout)
     for task in discovered.tasks:
@@ -406,6 +440,8 @@ def _run_show(args: argparse.Namespace, *, stdout: TextIO) -> int:
         print(f"Branch: {manifest['branch']}", file=stdout)
         print(f"Base: {manifest['base_ref']} ({manifest['base_commit']})", file=stdout)
     print(f"Runs: {len(manifest['runs'])}", file=stdout)
+    if session := _recorded_session(manifest["runs"]):
+        print(f"Codex session: {session}", file=stdout)
     if "clean_for_removal" in live:
         print(f"Clean for removal: {live['clean_for_removal']}", file=stdout)
     if live.get("error"):
@@ -424,6 +460,9 @@ def _run_resume(
     task_dir, manifest = resolve_task(root, args.task_id)
     if manifest["status"] == "finished":
         raise CliUsageError("finished tasks cannot be resumed.")
+    session_id = session_uuid(args.session_id)
+    if args.session_id is not None and session_id is None:
+        raise CliUsageError("--session-id must be a Codex session UUID.")
     return _execute_task(
         task_dir,
         manifest,
@@ -432,6 +471,7 @@ def _run_resume(
         stdout=stdout,
         stderr=stderr,
         now=now,
+        session_id=session_id,
     )
 
 

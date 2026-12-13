@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import TextIO
+from uuid import UUID
 
 CODEX_INSTALL_URL = "https://learn.chatgpt.com/docs/codex/cli"
 
@@ -28,6 +30,7 @@ class RunnerResult:
     error: str | None = None
     started: bool = False
     log_path: Path | None = None
+    session_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,8 +67,8 @@ def _resolve_runner(runner: str | Sequence[str]) -> tuple[str, ...] | None:
 
 
 def _permission_error(executable: str, exc: OSError) -> str:
-    normalized = executable.replace("/", "\\\\").lower()
-    if "\\\\windowsapps\\\\openai.codex_" in normalized:
+    normalized = executable.replace("/", "\\").lower()
+    if "\\windowsapps\\openai.codex_" in normalized:
         return (
             "PATH resolved 'codex' to the ChatGPT desktop application package, but that binary "
             "cannot be executed as the Codex CLI. Install the Codex CLI separately or pass "
@@ -74,13 +77,57 @@ def _permission_error(executable: str, exc: OSError) -> str:
     return f"Codex runner could not start: {exc}"
 
 
-def _command(prefix: tuple[str, ...], *, resume: bool, has_prompt: bool) -> tuple[str, ...]:
-    parts = [*prefix, "exec", "--sandbox", "workspace-write"]
-    if resume:
-        parts.extend(("resume", "--last"))
+def session_uuid(value: object) -> str | None:
+    """Accept only canonical UUIDs as Codex session identifiers."""
+    if not isinstance(value, str) or len(value) != 36:
+        return None
+    try:
+        normalized = str(UUID(value))
+    except ValueError:
+        return None
+    return normalized if normalized == value.lower() else None
+
+
+def _command(
+    prefix: tuple[str, ...], workspace: Path, *, session_id: str | None, has_prompt: bool
+) -> tuple[str, ...]:
+    parts = [*prefix, "exec", "--sandbox", "workspace-write", "--json"]
+    if session_id is not None:
+        parts.extend(("-C", str(workspace), "resume", session_id))
     if has_prompt:
         parts.append("-")
     return tuple(parts)
+
+
+def _stream_line(line: str, output: TextIO) -> str | None:
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        event = None
+    if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+        output.write(line)
+        output.flush()
+        return None
+
+    kind = event["type"]
+    if kind == "thread.started":
+        return session_uuid(event.get("thread_id"))
+
+    message = None
+    item = event.get("item")
+    if isinstance(item, dict):
+        if kind == "item.completed" and item.get("type") in ("agent_message", "error"):
+            message = item.get("text") or item.get("message")
+        elif kind == "item.started" and item.get("type") == "command_execution":
+            message = item.get("command")
+    if kind == "error":
+        message = event.get("message")
+    elif kind == "turn.failed" and isinstance(event.get("error"), dict):
+        message = event["error"].get("message")
+    if isinstance(message, str) and message:
+        output.write(f"{message}\n")
+        output.flush()
+    return None
 
 
 def probe_codex(
@@ -144,14 +191,14 @@ def run_codex(
     prompt: str | None,
     *,
     runner: str | Sequence[str] = "codex",
-    resume: bool = False,
+    session_id: str | None = None,
     log_path: Path | None = None,
     output: TextIO | None = None,
 ) -> RunnerResult:
     """Preflight and run Codex without invoking a command shell.
 
-    Prompts are always delivered through stdin. Stdout and stderr are merged, streamed to the
-    selected output, and optionally persisted to a task-owned log file.
+    Prompts go through stdin. The terminal shows messages and commands, and the task log
+    preserves the JSON event stream and stderr.
     """
 
     probe = probe_codex(workspace, runner=runner)
@@ -166,12 +213,17 @@ def run_codex(
     assert probe.prefix is not None
     prefix = probe.prefix
 
-    command = _command(prefix, resume=resume, has_prompt=prompt is not None)
+    if session_id is not None:
+        session_id = session_uuid(session_id)
+        if session_id is None:
+            raise ValueError("Codex session ID must be a UUID.")
+    command = _command(prefix, workspace, session_id=session_id, has_prompt=prompt is not None)
     selected_output = output or sys.stdout
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
 
     log_stream: TextIO | None = None
+    observed_session = None
     try:
         if log_path:
             log_stream = log_path.open("w", encoding="utf-8", newline="\n")
@@ -208,11 +260,12 @@ def run_codex(
 
         if process.stdout is not None:
             for line in process.stdout:
-                selected_output.write(line)
-                selected_output.flush()
                 if log_stream:
                     log_stream.write(line)
                     log_stream.flush()
+                observed = _stream_line(line, selected_output)
+                if observed_session is None and observed and session_id in (None, observed):
+                    observed_session = observed
         returncode = process.wait()
     finally:
         if process.stdout:
@@ -228,6 +281,7 @@ def run_codex(
             error=f"Codex exited with code {returncode}.",
             started=True,
             log_path=log_path,
+            session_id=observed_session,
         )
     return RunnerResult(
         status=RunnerStatus.SUCCEEDED,
@@ -235,4 +289,5 @@ def run_codex(
         returncode=0,
         started=True,
         log_path=log_path,
+        session_id=observed_session,
     )

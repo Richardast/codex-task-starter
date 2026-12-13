@@ -26,23 +26,13 @@ single lifecycle:
 one-line request -> isolated worktree -> task.json + logs -> codex exec -> resume -> guarded finish
 ```
 
-## Where this fits in the ecosystem
+## When to use it
 
-An open [Codex CLI worktree request](https://github.com/openai/codex/issues/12862) documents demand
-for one-command isolated sessions. Mature general-purpose tools such as
-[Worktrunk](https://github.com/max-sixty/worktrunk) already manage Git worktrees, so Codex Task
-Starter deliberately does not duplicate a full worktree manager. It owns the smaller Codex-specific
-layer:
-
-- a durable task contract outside the worktree;
-- first-run and `resume --last` history with local logs;
-- conservative cleanup that treats uncertain state as data to preserve;
-- a dependency-free, local-only path that never commits, pushes, merges, or opens pull requests.
-
-The project also keeps `workspace-write` instead of broadening Codex permissions. The open
-[Codex gitdir sandbox request](https://github.com/openai/codex/issues/14338) explains why some Git
-metadata operations remain a human review step. This tool is therefore complementary to Codex and
-general worktree managers: it supplies a task lifecycle without taking over repository ownership.
+For a single isolated Codex run, use Codex's built-in `codex exec --worktree`. For ongoing tasks
+you need to review and hand off, Codex Task Starter keeps the task brief outside the worktree,
+records the exact session ID and run logs, and checks Git state before cleanup. You can prepare,
+inspect, and finish a task locally with Git and Python alone.
+[Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference#codex-exec)
 
 ## Requirements and installation
 
@@ -129,7 +119,7 @@ Omit `--prepare-only` to launch Codex. The full task contract is sent through st
 into a shell command:
 
 ```text
-codex exec --sandbox workspace-write -
+codex exec --sandbox workspace-write --json -
 ```
 
 List and inspect recorded tasks:
@@ -140,12 +130,17 @@ codex-start list --json
 codex-start show 2026-08-24/my-app-add-csv-export-and-tests
 ```
 
-Start a prepared task, then resume its last Codex session:
+Start a prepared task, then resume the session recorded for that task:
 
 ```bash
 codex-start resume 2026-08-24/my-app-add-csv-export-and-tests
 codex-start resume 2026-08-24/my-app-add-csv-export-and-tests "Now add regression tests"
 ```
+
+`show` displays the saved session ID. For a task that ran before 0.4 or whose first run was
+interrupted before the session ID was saved, verify the original ID in Codex or the task log,
+then run `codex-start resume TASK-ID --session-id UUID`. The launcher keeps the task workspace
+and `workspace-write` settings on resume.
 
 After you review, commit, and merge the task branch, finish it safely:
 
@@ -193,7 +188,8 @@ All task-discovery commands accept the same `--root` override.
 - Task manifests use a versioned schema and atomic replacement.
 - Creation failures roll back only directories and branches this process owns; uncertain data stays.
 - Repository mode never creates or overwrites `AGENTS.md` inside the project worktree.
-- Run output is streamed to the terminal and saved under `logs/`.
+- Agent messages and commands stream to the terminal. Raw events and stderr are saved under
+  `logs/`. They may contain task content.
 - The tool does not fetch, push, commit, merge, open a PR, or publish anything remotely.
 
 The current Codex sandbox may restrict some Git metadata operations in a linked worktree. The

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -194,7 +193,7 @@ def resolve_task(root: Path, query: str) -> tuple[Path, dict[str, Any]]:
     discovered = discover_tasks(root)
     matches = [task for task in discovered.tasks if _matches_task(task, query)]
     if not matches:
-        raise ManifestError(f"No v0.2 task matches {query!r} under {root.resolve()}.")
+        raise ManifestError(f"No recorded task matches {query!r} under {root.resolve()}.")
     if len(matches) > 1:
         identifiers = ", ".join(task["id"] for task in matches[:5])
         raise ManifestError(f"Task id {query!r} is ambiguous: {identifiers}")
@@ -209,7 +208,3 @@ def append_run(
     updated = dict(manifest)
     updated["runs"] = [*manifest.get("runs", []), run]
     return updated
-
-
-def has_started_session(runs: Iterable[object]) -> bool:
-    return any(isinstance(run, dict) and run.get("started") is True for run in runs)

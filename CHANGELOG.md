@@ -2,6 +2,14 @@
 
 All notable changes to Codex Task Starter are documented here.
 
+## 0.4.0 — 2026-12-13
+
+- Record the Codex session UUID and use it to resume the task in its own workspace, even
+  when another session was opened in the same checkout.
+- Forward follow-up instructions when running a prepared task for the first time.
+- Recover older tasks with a verified `resume --session-id UUID` and keep the run history.
+- Recognize the Windows Desktop CLI path when an execution error reports single backslashes.
+
 ## 0.3.1 — 2026-09-01
 
 ### Added
