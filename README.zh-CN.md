@@ -90,6 +90,8 @@ codex-start finish 2026-08-24/my-repo-csv-export
 
 默认拒绝脏源仓库。显式使用 `--allow-dirty-source` 时，只从已提交基线创建 worktree，未提交改动不会复制。使用 `--base REF` 可指定其他基线；detached HEAD 必须显式指定基线。
 
+`show`、`resume` 和 `finish` 优先匹配完整任务 ID。比如创建 `2026-12-19/review-2` 后，仍可用 `2026-12-19/review` 操作第一个任务。也可以使用唯一的任务名或 ID 前缀。跨日期重名时，请使用 `codex-start list` 列出的完整 ID。
+
 ## 原有独立任务
 
 v0.1 的调用方式保持兼容：

@@ -181,6 +181,25 @@ class CliTests(unittest.TestCase):
                 self.session,
             )
 
+    def test_separator_only_query_cannot_finish_or_run_the_only_task(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            options = ["--root", temporary]
+            cli.run(
+                ["start", "Review", "--prepare-only", *options], stdout=io.StringIO(), now=self.now
+            )
+            task = Path(temporary) / "2026-08-20/review"
+            before = load_manifest(task)
+            with mock.patch("codex_task_starter.cli.run_codex") as runner:
+                for command in ("show", "resume", "finish"):
+                    for query in ("/", "\\", " //\\ ", " / / "):
+                        with self.subTest(command=command, query=query):
+                            errors = io.StringIO()
+                            code = cli.run([command, query, *options], stderr=errors, now=self.now)
+                            self.assertEqual(code, cli.EXIT_ERROR)
+                            self.assertIn("task id is required", errors.getvalue())
+                runner.assert_not_called()
+            self.assertEqual(load_manifest(task), before)
+
     def test_finish_refusal_returns_four_without_deleting(self) -> None:
         manifest = {"id": "2026-08-20/repo-task", "kind": "worktree"}
         refusal = FinishResult("refused", "Unmerged work was preserved.", "main")

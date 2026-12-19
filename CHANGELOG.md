@@ -2,6 +2,11 @@
 
 All notable changes to Codex Task Starter are documented here.
 
+## 0.4.1 — 2026-12-19
+
+- Give exact task IDs priority over longer IDs that share their prefix.
+- Reject empty and separator-only task selectors before reading or changing a task.
+
 ## 0.4.0 — 2026-12-13
 
 - Record the Codex session UUID and use it to resume the task in its own workspace, even

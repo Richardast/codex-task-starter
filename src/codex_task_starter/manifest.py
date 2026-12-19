@@ -180,18 +180,16 @@ def discover_tasks(root: Path) -> DiscoveredTasks:
     return DiscoveredTasks(tasks=tuple(tasks), warnings=tuple(warnings))
 
 
-def _matches_task(task: dict[str, Any], query: str) -> bool:
-    normalized = query.replace("\\", "/").strip("/")
-    identifier = task["id"]
-    name = identifier.rsplit("/", maxsplit=1)[-1]
-    return identifier == normalized or identifier.startswith(normalized) or name == normalized
-
-
 def resolve_task(root: Path, query: str) -> tuple[Path, dict[str, Any]]:
-    if not query.strip():
+    normalized = query.strip().replace("\\", "/").strip("/").strip()
+    if not normalized:
         raise ManifestError("A task id is required.")
-    discovered = discover_tasks(root)
-    matches = [task for task in discovered.tasks if _matches_task(task, query)]
+    tasks = discover_tasks(root).tasks
+    matches = [task for task in tasks if task["id"] == normalized]
+    if not matches:
+        matches = [task for task in tasks if task["id"].rsplit("/", 1)[-1] == normalized]
+    if not matches:
+        matches = [task for task in tasks if task["id"].startswith(normalized)]
     if not matches:
         raise ManifestError(f"No recorded task matches {query!r} under {root.resolve()}.")
     if len(matches) > 1:

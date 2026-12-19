@@ -180,6 +180,11 @@ codex-start start "Preview only" --repo . --dry-run
 
 All task-discovery commands accept the same `--root` override.
 
+`show`, `resume`, and `finish` look for the full task ID first. For example,
+`2026-12-19/review` still selects the original task after you create `2026-12-19/review-2`.
+You can also use a unique task name or a unique ID prefix. Use the full ID from
+`codex-start list` when the same name occurs on several dates.
+
 ## Safety and failure behavior
 
 - Git and Codex are invoked with argument arrays and no shell.

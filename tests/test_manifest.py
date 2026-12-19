@@ -83,6 +83,22 @@ class ManifestTests(unittest.TestCase):
             with self.assertRaises(ManifestError):
                 resolve_task(root, "2026")
 
+    def test_full_id_wins_over_longer_ids_and_names_must_be_unique(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first, _ = self._create(root, "2026-08-24", "review")
+            self._create(root, "2026-08-24", "review-2")
+            self._create(root, "2026-08-25", "review")
+            for query in ("2026-08-24/review", " 2026-08-24\\review\\ "):
+                with self.subTest(query=query):
+                    self.assertTrue(resolve_task(root, query)[0].samefile(first))
+            for query in ("review", "2026-08-24/rev"):
+                with self.subTest(query=query), self.assertRaisesRegex(ManifestError, "ambiguous"):
+                    resolve_task(root, query)
+            self.assertEqual(
+                resolve_task(root, "2026-08-24/review-")[1]["id"], "2026-08-24/review-2"
+            )
+
     def test_workspace_cannot_escape_task_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             task_dir = Path(temporary) / "task"
